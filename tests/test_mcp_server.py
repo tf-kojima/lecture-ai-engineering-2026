@@ -44,6 +44,15 @@ def test_glossary_server_exposes_search_tool(tmp_path):
     assert GLOSSARY_TOOL in offered  # 宿題でツールを足しても壊れないよう「含む」で判定
 
 
+
+def test_glossary_server_exposes_make_quiz(tmp_path):
+    """宿題（実装）: make_quiz も MCP サーバーから公開されている。"""
+    model = TestModel(call_tools=[])
+    build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("ツール一覧", model=model)
+
+    offered = {t.name for t in model.last_model_request_parameters.function_tools}
+    assert "glossary_make_quiz" in offered
+
 def test_glossary_result_comes_back_through_mcp(tmp_path):
     model = TestModel(call_tools=[GLOSSARY_TOOL])
     result = build_mcp_agent(_glossary_only_config(tmp_path)).run_sync("LoRAとは？", model=model)

@@ -5,6 +5,7 @@
 """
 
 import json
+import random
 from functools import cache
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from app.config import api_error_message
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 MAX_RESULTS = 3
+LAST_LECTURE = 13  # この講座は全13回
 
 
 @cache
@@ -79,6 +81,31 @@ def get_lecture_summary(lecture: int) -> str:
         available = sorted(p.stem for p in (DATA_DIR / "lectures").glob("*.md"))
         return f"第{lecture}回の要点はまだありません。用意されている回: {', '.join(available)}"
     return path.read_text(encoding="utf-8")
+
+
+def make_quiz(lecture: int) -> str:
+    """指定した回（1〜13の整数）の用語から1つを選び、確認問題と答えを返す。
+
+    「第2回の確認問題を出して」のように、復習用の問題を求められたときに使う。
+    """
+    glossary = load_glossary()
+    available = "、".join(f"第{n}回" for n in sorted({e["lecture"] for e in glossary}))
+    # 1. 存在しない回（範囲外）
+    if not 1 <= lecture <= LAST_LECTURE:
+        return (
+            f"第{lecture}回はありません。この講座は第1回〜第{LAST_LECTURE}回です。"
+            f"クイズを作れる回: {available}"
+        )
+    # 2. 回はあるが、用語集にまだ用語がない
+    terms = [e for e in glossary if e["lecture"] == lecture]
+    if not terms:
+        return f"第{lecture}回の用語は、まだ用語集にありません。クイズを作れる回: {available}"
+    # 3. 1つ選んで、問題と答えを返す
+    entry = random.choice(terms)
+    return json.dumps(
+        {"lecture": lecture, "question": f"「{entry['term']}」の意味は？", "answer": entry["definition"]},
+        ensure_ascii=False,
+    )
 
 
 def search_materials(query: str) -> str:
