@@ -34,7 +34,30 @@ EXPERIMENT = "lec08-gate"
 
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
-CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回"}
+CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回",
+               "cited_pages_retrieved": "出典のページ"}
+# 第8回 宿題（実装）: 出典の「第N回・PDF p.…」の部分。ページは「p.51, p.52」「p.51, 52」「p.37-40」のように並ぶことがある
+CITED_SPAN = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*(p\.?\s*\d+(?:\s*(?:[,、，]|[-–〜~])\s*(?:p\.?\s*)?\d+)*)")
+PAGE_TOKEN = re.compile(r"(\d+)|([-–〜~])")
+MAX_RANGE = 20  # 「p.1-999」のような書き間違いで、ページを大量に作らないための上限
+
+
+def cited_pages(answer: str) -> set[tuple[int, int]]:
+    """回答の出典から、(回, ページ) の集まりを取り出す。範囲（p.37-40）は1ページずつに広げる。"""
+    pages: set[tuple[int, int]] = set()
+    for lecture, span in CITED_SPAN.findall(answer):
+        previous, in_range = None, False
+        for number, dash in PAGE_TOKEN.findall(span):
+            if dash:
+                in_range = True
+                continue
+            page = int(number)
+            if in_range and previous is not None and 0 < page - previous <= MAX_RANGE:
+                pages |= {(int(lecture), p) for p in range(previous, page + 1)}
+            else:
+                pages.add((int(lecture), page))
+            previous, in_range = page, False
+    return pages
 
 # 答えを決めるもの（モデル・指示・参照データ・行動・物差し）と、run に記録する項目の対応
 CATEGORIES = {
@@ -157,12 +180,15 @@ def check_answer(answer: str, called: list[str], search_errors: list[str], expec
     retrieved は、検索で取得したページの (回, ページ) の集まり。例: {(2, 51), (2, 52)}
     """
     cited = {int(n) for n in CITATION.findall(answer)}
-    # TODO(第8回 宿題・実装): 回答に書いたページが retrieved に含まれるかを確かめるルールを足そう
+    # 第8回 宿題（実装）: 回答に書いたページが、すべて検索で取得したページに含まれるか
+    # 出典がないときは「出典」のルールで不合格になるので、ここでは合格のままにする（基準は1つずつ独立に見る）
+    pages = cited_pages(answer)
     return {
         "citation": bool(cited),
         "searched": "search_materials" in called,
         "no_search_error": not search_errors,
         "expected_lecture": expect_lecture in cited,
+        "cited_pages_retrieved": pages <= retrieved,
     }
 
 
